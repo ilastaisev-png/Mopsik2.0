@@ -1007,4 +1007,292 @@
     ctx.fillRect(wx, wy, w, h);
 
     ctx.fillStyle = '#713f12';
+    ctx.fillRect(wx + w * 0.65, wy + h * 0.45, 8, h * 0.55);
+    ctx.fillStyle = state.seasonIndex === 3 ? '#f8fafc' : state.seasonIndex === 2 ? '#ea580c' : '#16a34a';
+    ctx.beginPath();
+    ctx.arc(wx + w * 0.68, wy + h * 0.4, 24, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (state.seasonIndex === 1 || state.seasonIndex === 3) {
+      ctx.fillStyle = state.seasonIndex === 3 ? '#ffffff' : '#bae6fd';
+      for (let i = 0; i < 14; i++) {
+        const px = wx + ((i * 29 + state.weatherTimer * 40) % w);
+        const py = wy + ((i * 37 + state.weatherTimer * 120) % h);
+        ctx.fillRect(px, py, state.seasonIndex === 3 ? 3 : 2, state.seasonIndex === 3 ? 3 : 8);
+      }
+    }
+
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(wx, wy, w, h);
+    ctx.beginPath();
+    ctx.moveTo(wx + w / 2, wy);
+    ctx.lineTo(wx + w / 2, wy + h);
+    ctx.moveTo(wx, wy + h / 2);
+    ctx.lineTo(wx + w, wy + h / 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawTrain(tx, ty) {
+    ctx.save();
+    ctx.translate(tx, ty);
+    const len = 460;
+    const h = 92;
+
+    const grad = ctx.createLinearGradient(0, -h, 0, 0);
+    grad.addColorStop(0, '#f8fafc');
+    grad.addColorStop(0.7, '#e2e8f0');
+    grad.addColorStop(1, '#94a3b8');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.roundRect(-len / 2, -h, len, h, 18);
+    ctx.fill();
+
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(-len / 2 + 10, -34, len - 20, 12);
+
+    ctx.fillStyle = '#0f172a';
+    for (let wx = -len / 2 + 45; wx < len / 2 - 55; wx += 42) {
+      ctx.beginPath();
+      ctx.roundRect(wx, -68, 28, 22, 5);
+      ctx.fill();
+    }
+
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-60, -h);
+    ctx.lineTo(-40, -h - 24);
+    ctx.lineTo(-70, -h - 38);
+    ctx.moveTo(-88, -h - 38);
+    ctx.lineTo(-52, -h - 38);
+    ctx.stroke();
+
+    ctx.fillStyle = '#1e293b';
+    [-160, -120, 120, 160].forEach(wx => {
+      ctx.beginPath();
+      ctx.arc(wx, 4, 12, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('ВОКЗАЛ «БУРМАЛДИШКИНО» • САПСАН', 0, -h - 10);
+    ctx.restore();
+  }
+
+  let lastTime = performance.now();
+
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+
+    if (canvas.width !== window.innerWidth || canvas.height !== window.innerHeight) {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+
+    const W = canvas.width;
+    const H = canvas.height;
+    const groundY = H * 0.65;
+
+    state.weatherTimer += dt;
+    state.seasonIndex = Math.floor(state.weatherTimer / 45) % 4;
+    if (state.seasonIndex === 1 || state.seasonIndex === 2) {
+      state.mudLevel = Math.min(1, state.mudLevel + dt * 0.08);
+    } else {
+      state.mudLevel = Math.max(0, state.mudLevel - dt * 0.06);
+    }
+
+    let moving = false;
+    const speed = 210;
+    if (keys.left) { state.x -= speed * dt; state.dir = -1; moving = true; }
+    if (keys.right) { state.x += speed * dt; state.dir = 1; moving = true; }
+    if (keys.up) { state.y -= speed * 0.6 * dt; moving = true; }
+    if (keys.down) { state.y += speed * 0.6 * dt; moving = true; }
+
+    state.y = Math.max(40, Math.min(155, state.y));
+    if (state.scene !== 'street') {
+      state.x = Math.max(-240, Math.min(240, state.x));
+    } else {
+      state.x = Math.max(-650, Math.min(1150, state.x));
+    }
+
+    if (moving) state.walkPhase += dt * 14;
+    state.squish = Math.max(0, state.squish - dt * 4);
+    if (state.slideAnim > 0) {
+      state.slideAnim = Math.max(0, state.slideAnim - dt * 0.8);
+      state.x += 120 * dt;
+    }
+
+    checkDoors();
+
+    ctx.clearRect(0, 0, W, H);
+    const camX = state.scene === 'street' ? W / 2 - state.x : W / 2;
+
+    if (state.scene === 'home' || state.scene === 'entrance' || state.scene === 'elevator' || state.scene === 'topFloor') {
+      ctx.fillStyle = state.scene === 'home' ? '#fde68a' : '#cbd5e1';
+      ctx.fillRect(0, 0, W, groundY - 40);
+      ctx.fillStyle = state.scene === 'home' ? '#b45309' : '#64748b';
+      ctx.fillRect(0, groundY - 40, W, H - groundY + 40);
+
+      if (state.scene === 'home') {
+        drawRoomWindow(W / 2 - 65, groundY - 220, 130, 110);
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(W / 2 - 225, groundY - 175, 68, 135);
+        ctx.fillRect(W / 2 + 157, groundY - 175, 68, 135);
+
+        if (state.itemsOwned.includes('sofa')) {
+          ctx.fillStyle = '#dc2626';
+          ctx.beginPath();
+          ctx.roundRect(W / 2 - 120, groundY - 75, 110, 45, 10);
+          ctx.fill();
+        }
+        if (state.itemsOwned.includes('tv')) {
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(W / 2 + 25, groundY - 115, 90, 55);
+        }
+      } else if (state.scene === 'entrance' || state.scene === 'topFloor') {
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(W / 2 - 155, groundY - 175, 70, 135);
+        ctx.fillStyle = '#0284c7';
+        ctx.fillRect(W / 2 + 85, groundY - 175, 75, 135);
+      } else if (state.scene === 'elevator') {
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(W / 2 - 130, groundY - 210, 260, 175);
+      }
+    } else {
+      const sky = ['#7dd3fc', '#64748b', '#94a3b8', '#cbd5e1'][state.seasonIndex];
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, W, groundY - 20);
+
+      const ground = state.seasonIndex === 3 ? '#f1f5f9' : '#4ade80';
+      ctx.fillStyle = ground;
+      ctx.fillRect(0, groundY - 20, W, H - groundY + 20);
+
+      if (state.scene === 'street') {
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(0, groundY + 25, W, 65);
+
+        [-260, 280, 520].forEach((bx, idx) => {
+          const screenBx = camX + bx;
+          const bh = idx === 1 ? 390 : 340;
+          ctx.fillStyle = idx === 1 ? '#e2e8f0' : '#cbd5e1';
+          ctx.fillRect(screenBx - 95, groundY - 20 - bh, 190, bh);
+          ctx.fillStyle = '#38bdf8';
+          for (let wy = groundY - bh + 15; wy < groundY - 75; wy += 42) {
+            for (let wx = screenBx - 70; wx <= screenBx + 45; wx += 38) {
+              ctx.fillRect(wx, wy, 22, 26);
+            }
+          }
+          ctx.fillStyle = '#1e293b';
+          ctx.fillRect(screenBx - 24, groundY - 95, 48, 75);
+        });
+
+        const slideX = camX + 630;
+        ctx.fillStyle = '#f97316';
+        ctx.fillRect(slideX - 45, groundY - 140, 50, 120);
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.moveTo(slideX + 5, groundY - 125);
+        ctx.lineTo(slideX + 115, groundY - 20);
+        ctx.lineTo(slideX + 85, groundY - 20);
+        ctx.lineTo(slideX + 5, groundY - 95);
+        ctx.fill();
+
+        drawTrain(camX + 960, groundY - 18);
+
+        state.dogs.forEach(dog => {
+          dog.x += dog.dir * dog.spd * dt;
+          if (dog.x > 750) dog.dir = -1;
+          if (dog.x < -550) dog.dir = 1;
+          drawOtherDog(dog, camX + dog.x, groundY + dog.y - 50);
+        });
+
+        drawPerson(camX + state.guard.x, groundY + 35, '#1e3a8a', '#0f172a', 'Охранник');
+
+        if (state.janitor.chase) {
+          const dx = state.x - state.janitor.x;
+          state.janitor.x += Math.sign(dx) * 145 * dt;
+          if (Math.abs(dx) < 35) {
+            state.janitor.chase = false;
+            state.janitor.msgTimer = 3.5;
+            state.joy = Math.min(100, state.joy + 10);
+          }
+        }
+        drawPerson(
+          camX + state.janitor.x,
+          groundY + 35,
+          '#ea580c',
+          '#facc15',
+          state.janitor.msgTimer > 0 ? 'Ай-яй-яй, плохой мальчик! *чешет за ушко*' : 'Дворник'
+        );
+        if (state.janitor.msgTimer > 0) state.janitor.msgTimer -= dt;
+
+        state.cars.forEach(car => {
+          const distToPug = Math.abs(car.x - state.x);
+          const nearPug = distToPug < 160 && state.y > 65;
+          if (!nearPug) {
+            car.x += car.dir * car.speed * dt;
+            if (car.x > 1300) car.x = -800;
+            if (car.x < -800) car.x = 1300;
+          }
+          const cx = camX + car.x;
+          const cy = groundY + 48;
+          ctx.fillStyle = car.color;
+          ctx.beginPath();
+          ctx.roundRect(cx - 48, cy - 28, 96, 26, 8);
+          ctx.fill();
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath();
+          ctx.arc(cx - 28, cy, 10, 0, Math.PI * 2);
+          ctx.arc(cx + 28, cy, 10, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+
+      if (state.seasonIndex === 1 || state.seasonIndex === 3) {
+        ctx.fillStyle = state.seasonIndex === 3 ? '#ffffff' : '#bae6fd';
+        for (let i = 0; i < 65; i++) {
+          const px = (i * 97 + state.weatherTimer * 90) % W;
+          const py = (i * 61 + state.weatherTimer * (state.seasonIndex === 3 ? 110 : 380)) % H;
+          ctx.fillRect(px, py, state.seasonIndex === 3 ? 4 : 2, state.seasonIndex === 3 ? 4 : 12);
+        }
+      }
+    }
+
+    state.poops.forEach(p => {
+      if (p.scene === state.scene) {
+        const px = state.scene === 'street' ? camX + p.x : W / 2 + p.x;
+        ctx.font = '22px sans-serif';
+        ctx.fillText('💩', px - 10, groundY + p.y - 45);
+      }
+    });
+
+    const pugScreenX = state.scene === 'street' ? W / 2 : W / 2 + state.x;
+    const pugScreenY = groundY + state.y - 55;
+    drawPug(pugScreenX, pugScreenY, state.dir, 1.45, state.walkPhase, state.squish);
+
+    state.hearts.forEach(h => {
+      h.y -= 45 * dt;
+      h.a -= dt * 0.9;
+      ctx.globalAlpha = Math.max(0, h.a);
+      ctx.font = '24px sans-serif';
+      const hx = state.scene === 'street' ? W / 2 + (h.x - state.x) : W / 2 + h.x;
+      ctx.fillText('❤️', hx, groundY + h.y - 45);
+      ctx.globalAlpha = 1;
+    });
+    state.hearts = state.hearts.filter(h => h.a > 0);
+
+    requestAnimationFrame(loop);
+  }
+
+  updateUI();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
 
