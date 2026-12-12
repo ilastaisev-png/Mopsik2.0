@@ -683,4 +683,328 @@
 
   // Быстрые кнопки: гавкнуть и сделать дела
   const btnBark = document.getElementById('btnBark');
+  if (btnBark) {
+    btnBark.onclick = () => {
+      playSound('bark');
+      state.squish = 0.8;
+      state.joy = Math.min(100, state.joy + 4);
+      state.hearts.push({ x: state.x, y: state.y - 75, a: 1 });
+      updateUI();
+    };
+  }
+
+  const btnPoop = document.getElementById('btnPoop');
+  if (btnPoop) {
+    btnPoop.onclick = () => {
+      if (state.seasonIndex === 3 && state.scene === 'street') return;
+      playSound('poop');
+      state.poops.push({ scene: state.scene, x: state.x - state.dir * 25, y: state.y + 15 });
+      if (state.scene === 'street' && (state.seasonIndex === 0 || state.seasonIndex === 1)) {
+        state.janitor.chase = true;
+      }
+    };
+  }
+
+  // Тап по мопсу для заработка монет
+  canvas.addEventListener('pointerdown', e => {
+    initAudio();
+    const rect = canvas.getBoundingClientRect();
+    const cx = rect.width / 2;
+    const cy = rect.height * 0.62;
+    const dist = Math.hypot(e.clientX - cx, e.clientY - cy);
+    if (dist < 115) {
+      state.coins += 1;
+      state.squish = 1;
+      state.joy = Math.min(100, state.joy + 1);
+      state.hearts.push({ x: state.x + (Math.random() - 0.5) * 40, y: state.y - 70, a: 1 });
+      playSound('tap');
+      updateUI();
+    }
+  });
+
+  // Интерактивные двери и переходы
+  const actionZone = document.getElementById('actionZone');
+  let currentDoorAction = null;
+
+  function setDoorButton(label, action) {
+    if (!actionZone) return;
+    if (!label) {
+      actionZone.innerHTML = '';
+      currentDoorAction = null;
+      return;
+    }
+    if (currentDoorAction === label) return;
+    currentDoorAction = label;
+    actionZone.innerHTML = '';
+    const b = document.createElement('button');
+    b.textContent = label;
+    Object.assign(b.style, {
+      padding: '11px 18px',
+      fontSize: '15px',
+      fontWeight: 'bold',
+      borderRadius: '14px',
+      border: '2px solid rgba(255,255,255,0.35)',
+      background: 'rgba(15, 23, 42, 0.88)',
+      color: '#fff',
+      boxShadow: '0 6px 18px rgba(0,0,0,0.35)',
+      cursor: 'pointer'
+    });
+    b.onclick = () => {
+      playSound('door');
+      action();
+      setDoorButton(null, null);
+    };
+    actionZone.appendChild(b);
+  }
+
+  function checkDoors() {
+    const s = state.scene;
+    const x = state.x;
+    if (s === 'home') {
+      if (Math.abs(x - 190) < 70) {
+        setDoorButton('🚪 Выйти на улицу', () => { state.scene = 'street'; state.x = 0; state.y = 95; });
+      } else if (Math.abs(x + 190) < 70) {
+        setDoorButton('🌱 Выйти в огород', () => { state.scene = 'garden'; state.x = 0; state.y = 95; });
+      } else {
+        setDoorButton(null, null);
+      }
+    } else if (s === 'garden') {
+      if (Math.abs(x) < 75) {
+        setDoorButton('🏠 Вернуться в дом', () => { state.scene = 'home'; state.x = -170; state.y = 85; });
+      } else {
+        setDoorButton(null, null);
+      }
+    } else if (s === 'street') {
+      if (Math.abs(x) < 75) {
+        setDoorButton('🏠 Зайти домой', () => { state.scene = 'home'; state.x = 170; state.y = 85; });
+      } else if (Math.abs(x - 360) < 85) {
+        setDoorButton('🏢 Зайти в подъезд', () => { state.scene = 'entrance'; state.x = -120; state.y = 90; });
+      } else if (Math.abs(x - 630) < 95) {
+        setDoorButton('🛝 Скатиться с горки', () => { state.slideAnim = 1; state.joy = Math.min(100, state.joy + 15); updateUI(); });
+      } else if (Math.abs(x - 950) < 110) {
+        setDoorButton('🚄 Залезть на Сапсан', () => { state.scene = 'train'; state.x = 0; state.y = 40; });
+      } else {
+        setDoorButton(null, null);
+      }
+    } else if (s === 'entrance') {
+      if (Math.abs(x + 120) < 70) {
+        setDoorButton('🌳 Выйти на улицу', () => { state.scene = 'street'; state.x = 360; state.y = 95; });
+      } else if (Math.abs(x - 110) < 70) {
+        setDoorButton('🛗 Зайти в лифт', () => { state.scene = 'elevator'; state.x = 0; state.y = 85; });
+      } else {
+        setDoorButton(null, null);
+      }
+    } else if (s === 'elevator') {
+      setDoorButton('🔼 Выйти на верхний этаж', () => { state.scene = 'topFloor'; state.x = -110; state.y = 90; });
+    } else if (s === 'topFloor') {
+      if (Math.abs(x + 110) < 70) {
+        setDoorButton('🛗 Спуститься в лифте', () => { state.scene = 'entrance'; state.x = 110; state.y = 90; });
+      } else if (Math.abs(x - 120) < 75) {
+        setDoorButton('🌇 Зайти на крышу', () => { state.scene = 'roof'; state.x = 0; state.y = 90; });
+      } else {
+        setDoorButton(null, null);
+      }
+    } else if (s === 'roof') {
+      if (Math.abs(x) < 85) {
+        setDoorButton('🚪 Спуститься в подъезд', () => { state.scene = 'topFloor'; state.x = 120; state.y = 90; });
+      } else {
+        setDoorButton(null, null);
+      }
+    } else if (s === 'train') {
+      setDoorButton('🚉 Сойти на вокзал Бурмалдишкино', () => { state.scene = 'street'; state.x = 950; state.y = 95; });
+    }
+  }
+
+  function drawPug(px, py, dir, scale, walkPhase, squish) {
+    ctx.save();
+    ctx.translate(px, py);
+    const sx = dir * scale * (1 + squish * 0.14);
+    const sy = scale * (1 - squish * 0.12);
+    ctx.scale(sx, sy);
+
+    const bob = Math.sin(walkPhase) * 3;
+
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.beginPath();
+    ctx.ellipse(0, 34, 34, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#d6b485';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.arc(-28, -4 + bob, 9, 0.2, Math.PI * 1.65);
+    ctx.stroke();
+
+    const legSwing = Math.sin(walkPhase) * 7;
+    ctx.fillStyle = '#c69c6d';
+    ctx.beginPath();
+    ctx.roundRect(-20 - legSwing, 14, 11, 20, 5);
+    ctx.roundRect(10 + legSwing, 14, 11, 20, 5);
+    ctx.fill();
+
+    const bodyGrad = ctx.createRadialGradient(0, 0, 8, 0, 4, 38);
+    bodyGrad.addColorStop(0, '#f3d5a5');
+    bodyGrad.addColorStop(1, '#cfa46e');
+    ctx.fillStyle = bodyGrad;
+    ctx.beginPath();
+    ctx.ellipse(0, 4 + bob, 30, 23, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(14, -6 + bob, 16, 1.1, 2.5);
+    ctx.stroke();
+
+    const headY = -18 + bob;
+    ctx.fillStyle = '#efd09e';
+    ctx.beginPath();
+    ctx.arc(18, headY, 22, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#292524';
+    ctx.beginPath();
+    ctx.ellipse(4, headY - 12, 8, 13, -0.35, 0, Math.PI * 2);
+    ctx.ellipse(31, headY - 12, 8, 13, 0.35, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#3b2f2f';
+    ctx.beginPath();
+    ctx.ellipse(23, headY + 5, 13, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#1c1917';
+    ctx.beginPath();
+    ctx.arc(13, headY - 2, 4.5, 0, Math.PI * 2);
+    ctx.arc(29, headY - 2, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(14.5, headY - 3.5, 1.7, 0, Math.PI * 2);
+    ctx.arc(30.5, headY - 3.5, 1.7, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#0c0a09';
+    ctx.beginPath();
+    ctx.ellipse(24, headY + 2, 4.5, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#fb7185';
+    ctx.beginPath();
+    ctx.roundRect(22, headY + 8, 5, 6, 3);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawOtherDog(dog, screenX, screenY) {
+    ctx.save();
+    ctx.translate(screenX, screenY);
+    ctx.scale(dog.dir, 1);
+
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.beginPath();
+    ctx.ellipse(0, 24, 26, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const isCorgi = dog.type === 'corgi';
+    const isDachshund = dog.type === 'dachshund';
+    const len = isDachshund ? 34 : 24;
+    const h = isDachshund ? 12 : 16;
+
+    ctx.fillStyle = isCorgi ? '#f59e0b' : isDachshund ? '#78350f' : '#64748b';
+    ctx.beginPath();
+    ctx.ellipse(0, 6, len, h, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (isCorgi) {
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.ellipse(4, 10, 18, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = isCorgi ? '#ffffff' : '#451a03';
+    ctx.fillRect(-len * 0.6, 12, 7, 12);
+    ctx.fillRect(len * 0.4, 12, 7, 12);
+
+    ctx.fillStyle = isCorgi ? '#f59e0b' : isDachshund ? '#78350f' : '#475569';
+    ctx.beginPath();
+    ctx.arc(len - 2, -8, 13, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(len - 8, -16);
+    ctx.lineTo(len - 3, -29);
+    ctx.lineTo(len + 3, -16);
+    ctx.fill();
+
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(len + 4, -10, 2.5, 0, Math.PI * 2);
+    ctx.arc(len + 10, -6, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawPerson(px, py, shirtColor, hatColor, label) {
+    ctx.save();
+    ctx.translate(px, py);
+
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.beginPath();
+    ctx.ellipse(0, 38, 18, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(-10, 12, 8, 26);
+    ctx.fillRect(2, 12, 8, 26);
+
+    ctx.fillStyle = shirtColor;
+    ctx.beginPath();
+    ctx.roundRect(-14, -18, 28, 32, 6);
+    ctx.fill();
+
+    ctx.strokeStyle = shirtColor;
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-14, -12);
+    ctx.lineTo(-22, 10);
+    ctx.moveTo(14, -12);
+    ctx.lineTo(22, 10);
+    ctx.stroke();
+
+    ctx.fillStyle = '#fed7aa';
+    ctx.beginPath();
+    ctx.arc(-22, 11, 4, 0, Math.PI * 2);
+    ctx.arc(22, 11, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(0, -29, 11, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = hatColor;
+    ctx.fillRect(-11, -41, 22, 6);
+    ctx.fillRect(-6, -45, 14, 5);
+
+    if (label) {
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, 0, -54);
+    }
+    ctx.restore();
+  }
+
+  function drawRoomWindow(wx, wy, w, h) {
+    ctx.save();
+    const skyColors = ['#38bdf8', '#475569', '#64748b', '#93c5fd'];
+    ctx.fillStyle = skyColors[state.seasonIndex];
+    ctx.fillRect(wx, wy, w, h);
+
+    ctx.fillStyle = '#713f12';
 
