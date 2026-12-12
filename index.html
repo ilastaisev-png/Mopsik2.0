@@ -399,4 +399,288 @@
     <div class="modal-body" id="shopList"></div>
   </div>
 </div>
+<script>
+(() => {
+  let canvas = document.querySelector('canvas');
+  if (!canvas) {
+    canvas = document.createElement('canvas');
+    canvas.id = 'gameCanvas';
+    document.body.prepend(canvas);
+  }
+  Object.assign(canvas.style, {
+    position: 'fixed',
+    inset: '0',
+    width: '100vw',
+    height: '100vh',
+    display: 'block',
+    zIndex: '1'
+  });
+  const ctx = canvas.getContext('2d');
+
+  // Поднимаем интерфейс поверх холста
+  ['controls', 'quickActions', 'actionZone', 'shopModal'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.zIndex = id === 'shopModal' ? '50' : '10';
+  });
+  document.querySelectorAll('header, .hud, .top-bar, #hud, #topBar').forEach(el => {
+    el.style.zIndex = '10';
+  });
+
+  // Звуковой движок (Web Audio API без внешних файлов)
+  let audioCtx = null;
+  function initAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  }
+
+  function playSound(type) {
+    try {
+      initAudio();
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      if (type === 'bark') {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(260, now);
+        osc.frequency.exponentialRampToValueAtTime(140, now + 0.14);
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+        osc.start(now);
+        osc.stop(now + 0.17);
+      } else if (type === 'tap') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(780, now + 0.08);
+        gain.gain.setValueAtTime(0.12, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+        osc.start(now);
+        osc.stop(now + 0.1);
+      } else if (type === 'buy' || type === 'eat') {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(340, now);
+        osc.frequency.setValueAtTime(480, now + 0.07);
+        gain.gain.setValueAtTime(0.15, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        osc.start(now);
+        osc.stop(now + 0.19);
+      } else if (type === 'door') {
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(180, now);
+        osc.frequency.exponentialRampToValueAtTime(240, now + 0.15);
+        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+        osc.start(now);
+        osc.stop(now + 0.17);
+      } else if (type === 'poop') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(220, now);
+        osc.frequency.exponentialRampToValueAtTime(85, now + 0.25);
+        gain.gain.setValueAtTime(0.16, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+        osc.start(now);
+        osc.stop(now + 0.27);
+      }
+    } catch (e) {}
+  }
+
+  // Состояние игры
+  const state = {
+    coins: 120,
+    hunger: 75,
+    joy: 80,
+    energy: 85,
+    scene: 'home', // home, garden, street, entrance, elevator, topFloor, roof, apartment, train
+    x: 0,
+    y: 80,
+    dir: 1,
+    walkPhase: 0,
+    squish: 0,
+    hearts: [],
+    poops: [],
+    weatherTimer: 0,
+    seasonIndex: 0, // 0: весна/ясно, 1: лето/дождь, 2: осень/грязь, 3: зима/снег
+    mudLevel: 0,
+    particles: [],
+    dogs: [
+      { type: 'corgi', x: -240, y: 110, dir: 1, spd: 42 },
+      { type: 'corgi', x: 180, y: 130, dir: -1, spd: 38 },
+      { type: 'corgi', x: 460, y: 95, dir: 1, spd: 45 },
+      { type: 'dachshund', x: -420, y: 125, dir: 1, spd: 35 },
+      { type: 'husky', x: 690, y: 115, dir: -1, spd: 50 }
+    ],
+    cars: [
+      { x: -700, speed: 150, color: '#e11d48', dir: 1 },
+      { x: 800, speed: 135, color: '#2563eb', dir: -1 }
+    ],
+    train: { x: -900, name: 'Сапсан', speed: 190 },
+    janitor: { x: 320, y: 95, chase: false, msgTimer: 0 },
+    guard: { x: 880, y: 95 },
+    itemsOwned: [],
+    slideAnim: 0
+  };
+
+  const shopItems = [
+    { id: 'bone', name: 'Сахарная косточка', price: 15, hunger: 20, joy: 10 },
+    { id: 'meat', name: 'Сочный стейк', price: 45, hunger: 45, joy: 20 },
+    { id: 'toy', name: 'Мячик-пищалка', price: 60, hunger: 0, joy: 35 },
+    { id: 'perfume', name: 'Духи «Мопс Люкс»', price: 150, hunger: 0, joy: 50 },
+    { id: 'sofa', name: 'Мягкий диван', price: 250, hunger: 0, joy: 40 },
+    { id: 'tv', name: 'Большой телевизор', price: 400, hunger: 0, joy: 60 },
+    { id: 'ticket', name: 'Билет на Сапсан', price: 50, hunger: 0, joy: 30 }
+  ];
+
+  // Обновление верхних показателей в интерфейсе
+  function updateUI() {
+    const spans = document.querySelectorAll('span, div, b');
+    spans.forEach(el => {
+      if (el.children.length === 0 && /^\d+$/.test(el.textContent.trim())) {
+        const prev = el.previousElementSibling ? el.previousElementSibling.textContent : '';
+        const parentText = el.parentElement ? el.parentElement.textContent : '';
+        if (parentText.includes('🪙') || parentText.includes('🌕') || el.id.toLowerCase().includes('coin')) {
+          el.textContent = Math.floor(state.coins);
+        }
+      }
+    });
+
+    const bars = document.querySelectorAll('[class*="bar"], [class*="fill"], [class*="progress"]');
+    if (bars.length >= 3) {
+      if (bars[0]) bars[0].style.width = Math.max(5, Math.min(100, state.hunger)) + '%';
+      if (bars[1]) bars[1].style.width = Math.max(5, Math.min(100, state.joy)) + '%';
+      if (bars[2]) bars[2].style.width = Math.max(5, Math.min(100, state.energy)) + '%';
+    }
+  }
+
+  // Магазин
+  const shopModal = document.getElementById('shopModal');
+  const shopList = document.getElementById('shopList');
+  const closeShop = document.getElementById('closeShop');
+
+  function renderShop() {
+    if (!shopList) return;
+    shopList.innerHTML = '';
+    shopItems.forEach(item => {
+      const row = document.createElement('div');
+      Object.assign(row.style, {
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        padding: '10px 12px',
+        marginBottom: '8px',
+        background: 'rgba(255,255,255,0.08)',
+        borderRadius: '12px',
+        color: '#fff',
+        fontFamily: 'sans-serif',
+        fontSize: '15px'
+      });
+      const owned = state.itemsOwned.includes(item.id) && (item.id === 'sofa' || item.id === 'tv');
+      row.innerHTML = `<span>${item.name}</span>`;
+      const btn = document.createElement('button');
+      btn.textContent = owned ? 'Куплено' : `${item.price} 🪙`;
+      Object.assign(btn.style, {
+        padding: '7px 14px',
+        borderRadius: '10px',
+        border: 'none',
+        background: owned ? '#475569' : '#facc15',
+        color: owned ? '#cbd5e1' : '#0f172a',
+        fontWeight: 'bold',
+        cursor: 'pointer'
+      });
+      btn.onclick = () => {
+        if (owned) return;
+        if (state.coins >= item.price) {
+          state.coins -= item.price;
+          state.hunger = Math.min(100, state.hunger + item.hunger);
+          state.joy = Math.min(100, state.joy + item.joy);
+          if (!state.itemsOwned.includes(item.id)) state.itemsOwned.push(item.id);
+          playSound('buy');
+          if (item.id === 'ticket') {
+            state.scene = 'train';
+            state.x = 0;
+            if (shopModal) shopModal.style.display = 'none';
+          }
+          renderShop();
+          updateUI();
+        }
+      };
+      row.appendChild(btn);
+      shopList.appendChild(row);
+    });
+  }
+
+  document.querySelectorAll('button').forEach(btn => {
+    const txt = btn.textContent || '';
+    if (txt.includes('Магазин')) {
+      btn.onclick = () => {
+        initAudio();
+        renderShop();
+        if (shopModal) shopModal.style.display = 'flex';
+      };
+    } else if (txt.includes('Покормить')) {
+      btn.onclick = () => {
+        initAudio();
+        if (state.coins >= 10) {
+          state.coins -= 10;
+          state.hunger = Math.min(100, state.hunger + 22);
+          state.joy = Math.min(100, state.joy + 8);
+          state.squish = 1;
+          playSound('eat');
+          updateUI();
+        }
+      };
+    }
+  });
+
+  if (closeShop && shopModal) {
+    closeShop.onclick = () => { shopModal.style.display = 'none'; };
+  }
+
+  // Управление стрелками (зажал — идёт, отпустил — стоит)
+  const keys = { up: false, down: false, left: false, right: false };
+
+  function bindHold(id, dirKey) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const start = e => {
+      e.preventDefault();
+      initAudio();
+      keys[dirKey] = true;
+    };
+    const end = e => {
+      e.preventDefault();
+      keys[dirKey] = false;
+    };
+    el.addEventListener('touchstart', start, { passive: false });
+    el.addEventListener('touchend', end, { passive: false });
+    el.addEventListener('touchcancel', end, { passive: false });
+    el.addEventListener('mousedown', start);
+    window.addEventListener('mouseup', () => { keys[dirKey] = false; });
+  }
+
+  bindHold('btnUp', 'up');
+  bindHold('btnDown', 'down');
+  bindHold('btnLeft', 'left');
+  bindHold('btnRight', 'right');
+
+  window.addEventListener('keydown', e => {
+    if (e.key === 'ArrowUp' || e.key === 'w') keys.up = true;
+    if (e.key === 'ArrowDown' || e.key === 's') keys.down = true;
+    if (e.key === 'ArrowLeft' || e.key === 'a') keys.left = true;
+    if (e.key === 'ArrowRight' || e.key === 'd') keys.right = true;
+  });
+  window.addEventListener('keyup', e => {
+    if (e.key === 'ArrowUp' || e.key === 'w') keys.up = false;
+    if (e.key === 'ArrowDown' || e.key === 's') keys.down = false;
+    if (e.key === 'ArrowLeft' || e.key === 'a') keys.left = false;
+    if (e.key === 'ArrowRight' || e.key === 'd') keys.right = false;
+  });
+
+  // Быстрые кнопки: гавкнуть и сделать дела
+  const btnBark = document.getElementById('btnBark');
 
