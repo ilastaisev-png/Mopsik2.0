@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Мопс Симулятор — Открытый Мир</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      margin: 0;
+      padding: 0;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #1a1d24;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    #gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* Верхняя панель показателей */
+    #hud {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .stats-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      pointer-events: auto;
+    }
+    .pill {
+      background: rgba(20, 24, 32, 0.78);
+      backdrop-filter: blur(8px);
+      color: #fff;
+      padding: 6px 11px;
+      border-radius: 14px;
+      font-size: 13px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    }
+    .bar {
+      width: 44px;
+      height: 7px;
+      background: rgba(255, 255, 255, 0.18);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 4px;
+      transition: width 0.25s;
+    }
+    .btn-top {
+      pointer-events: auto;
+      background: rgba(255, 204, 0, 0.92);
+      color: #181818;
+      border: none;
+      padding: 7px 13px;
+      border-radius: 14px;
+      font-weight: 800;
+      font-size: 13px;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+      active: transform: scale(0.95);
+    }
+    .btn-top.secondary {
+      background: rgba(35, 42, 56, 0.85);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+    }
+
+    /* Кнопка взаимодействия у дверей / объектов (удобный средний размер) */
+    #actionZone {
+      position: fixed;
+      bottom: 165px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      z-index: 15;
+      pointer-events: none;
+    }
+    .action-btn {
+      pointer-events: auto;
+      background: linear-gradient(135deg, #ffbe0b, #fb5607);
+      color: #fff;
+      border: 2px solid #fff;
+      padding: 11px 20px;
+      border-radius: 16px;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.38);
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+      transition: transform 0.1s;
+    }
+    .action-btn:active {
+      transform: scale(0.94);
+    }
+    .action-btn.blue {
+      background: linear-gradient(135deg, #3a86ff, #4361ee);
+    }
+    .action-btn.green {
+      background: linear-gradient(135deg, #2ec4b6, #1b9aaa);
+    }
+
+    /* Управление стрелками (D-Pad) */
+    #controls {
+      position: fixed;
+      bottom: 18px;
+      left: 18px;
+      width: 138px;
+      height: 138px;
+      z-index: 15;
+    }
+    .dpad-btn {
+      position: absolute;
+      width: 46px;
+      height: 46px;
+      background: rgba(25, 30, 40, 0.72);
+      border: 2px solid rgba(255, 255, 255, 0.28);
+      border-radius: 14px;
+      color: #fff;
+      font-size: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      backdrop-filter: blur(4px);
+    }
+    .dpad-btn:active, .dpad-btn.active {
+      background: rgba(255, 190, 11, 0.9);
+      color: #111;
+      transform: scale(0.93);
+    }
+    #btnUp { top: 0; left: 46px; }
+    #btnDown { bottom: 0; left: 46px; }
+    #btnLeft { top: 46px; left: 0; }
+    #btnRight { top: 46px; right: 0; }
+
+    /* Правые быстрые действия */
+    #quickActions {
+      position: fixed;
+      bottom: 22px;
+      right: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      z-index: 15;
+    }
+    .round-btn {
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      background: rgba(25, 30, 40, 0.78);
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      color: #fff;
+      font-size: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+    }
+    .round-btn:active {
+      transform: scale(0.92);
+      background: rgba(255, 190, 11, 0.85);
+    }
+
+    /* Модальные окна (Магазин / Чат / Инвентарь) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(10, 12, 18, 0.75);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 30;
+      padding: 16px;
+    }
+    .modal-backdrop.open {
+      display: flex;
+    }
+    .modal-card {
+      background: #1f2430;
+      color: #fff;
+      width: 100%;
+      max-width: 440px;
+      max-height: 82vh;
+      border-radius: 22px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+    }
+    .modal-header {
+      padding: 14px 18px;
+      background: #272d3d;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 800;
+      font-size: 16px;
+    }
+    .close-modal {
+      background: rgba(255, 255, 255, 0.12);
+      border: none;
+      color: #fff;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      font-size: 16px;
+      cursor: pointer;
+    }
+    .modal-body {
+      padding: 14px 18px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .shop-item {
+      background: #293042;
+      padding: 11px 14px;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .shop-item-info h4 {
+      font-size: 14px;
+      margin-bottom: 2px;
+    }
+    .shop-item-info p {
+      font-size: 12px;
+      color: #aab2c5;
+    }
+    .buy-btn {
+      background: #ffbe0b;
+      color: #111;
+      border: none;
+      padding: 8px 13px;
+      border-radius: 11px;
+      font-weight: 800;
+      font-size: 13px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .buy-btn.owned {
+      background: #2ec4b6;
+      color: #fff;
+    }
+    .chat-log {
+      min-height: 150px;
+      max-height: 240px;
+      overflow-y: auto;
+      background: #161a23;
+      border-radius: 14px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 14px;
+    }
+    .chat-msg {
+      padding: 8px 12px;
+      border-radius: 12px;
+      max-width: 85%;
+      line-height: 1.35;
+    }
+    .chat-msg.npc {
+      background: #2b3245;
+      align-self: flex-start;
+    }
+    .chat-msg.me {
+      background: #3a86ff;
+      align-self: flex-end;
+    }
+    .chat-input-row {
+      display: flex;
+      gap: 8px;
+    }
+    .chat-input-row input {
+      flex: 1;
+      background: #161a23;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 12px;
+      padding: 10px 12px;
+      color: #fff;
+      font-size: 14px;
+      outline: none;
+    }
+    .chat-input-row button {
+      background: #ffbe0b;
+      color: #111;
+      border: none;
+      border-radius: 12px;
+      padding: 0 16px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    /* Уведомление-тост */
+    #toast {
+      position: fixed;
+      top: 66px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(20, 24, 34, 0.9);
+      color: #fff;
+      padding: 8px 16px;
+      border-radius: 14px;
+      font-size: 13px;
+      font-weight: 700;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s;
+      z-index: 25;
+      text-align: center;
+    }
+    #toast.show {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+
+<!-- Верхняя панель -->
+<div id="hud">
+  <div class="stats-group">
+    <div class="pill">🪙 <span id="coinsVal">120</span></div>
+    <div class="pill">🍖 <div class="bar"><div id="hungerBar" class="bar-fill" style="width:85%;background:#ff9f1c;"></div></div></div>
+    <div class="pill">❤️ <div class="bar"><div id="happyBar" class="bar-fill" style="width:90%;background:#ff4d6d;"></div></div></div>
+    <div class="pill">⚡ <div class="bar"><div id="energyBar" class="bar-fill" style="width:95%;background:#2ec4b6;"></div></div></div>
+  </div>
+  <div class="stats-group">
+    <button class="btn-top secondary" id="btnEat">🦴 Покормить</button>
+    <button class="btn-top" id="btnShop">🛍️ Магазин</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<!-- Кнопки действий у дверей / объектов -->
+<div id="actionZone"></div>
+
+<!-- Крестовина управления -->
+<div id="controls">
+  <button class="dpad-btn" id="btnUp">▲</button>
+  <button class="dpad-btn" id="btnDown">▼</button>
+  <button class="dpad-btn" id="btnLeft">◀</button>
+  <button class="dpad-btn" id="btnRight">▶</button>
+</div>
+
+<!-- Правые быстрые кнопки -->
+<div id="quickActions">
+  <button class="round-btn" id="btnBark" title="Гавкнуть">🐶</button>
+  <button class="round-btn" id="btnPoop" title="Сделать дела">💩</button>
+</div>
+
+<!-- Модальное окно магазина -->
+<div class="modal-backdrop" id="shopModal">
+  <div class="modal-card">
+    <div class="modal-header">
+      <span>🛍️ Магазин (цены 50%)</span>
+      <button class="close-modal" id="closeShop">✕</button>
+    </div>
+    <div class="modal-body" id="shopList"></div>
+  </div>
+</div>
+
